@@ -43,13 +43,30 @@ const createLink = (origin: string) =>
     );
   });
 
-// 302, not 301: browsers cache 301s, and every click should reach us (stats, milestone 4).
+// 302, not 301: browsers cache 301s, and every click should reach us to be counted.
 const redirect = (code: Code) =>
   Effect.gen(function* () {
     const store = yield* LinkStore;
     const link = yield* store.get(code);
+    yield* store.recordClick(code);
     return HttpServerResponse.redirect(link.url, { status: 302 });
   });
+
+const stats = (code: Code) =>
+  Effect.gen(function* () {
+    const store = yield* LinkStore;
+    const link = yield* store.get(code);
+    const clicks = yield* store.clicks(code);
+    return HttpServerResponse.jsonUnsafe({
+      code,
+      url: link.url,
+      createdAt: DateTime.formatIso(link.createdAt),
+      clicks,
+    });
+  });
+
+// Decodes a path segment as a Code; anything else can't name a link.
+const decodeCode = Schema.decodeOption(Code);
 
 // The Worker's fetch handler: route, run, and turn every typed failure into a response.
 export const handler = Effect.gen(function* () {
@@ -61,9 +78,10 @@ export const handler = Effect.gen(function* () {
     return yield* createLink(url.origin);
   }
   if (request.method === "GET") {
-    // A path that isn't a valid code can't name a link, so it's a plain 404.
-    const code = Schema.decodeOption(Code)(url.pathname.slice(1));
-    if (Option.isSome(code)) return yield* redirect(code.value);
+    // GET /links/:code/stats, otherwise GET /:code.
+    const statsPath = /^\/links\/([^/]+)\/stats$/.exec(url.pathname);
+    const code = decodeCode(statsPath?.[1] ?? url.pathname.slice(1));
+    if (Option.isSome(code)) return yield* (statsPath ? stats(code.value) : redirect(code.value));
   }
   return errorResponse(404, "NotFound");
 }).pipe(

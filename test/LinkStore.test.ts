@@ -36,4 +36,15 @@ describe("LinkStore.layerMemory", () => {
       expect(error._tag).toBe("LinkNotFound");
     }).pipe(Effect.provide(LinkStore.layerMemory)),
   );
+
+  it.effect("counts clicks per code", () =>
+    Effect.gen(function* () {
+      const store = yield* LinkStore;
+      const a = Code.make("aaaa");
+      yield* store.recordClick(a);
+      yield* store.recordClick(a);
+      expect(yield* store.clicks(a)).toBe(2);
+      expect(yield* store.clicks(Code.make("bbbb"))).toBe(0);
+    }).pipe(Effect.provide(LinkStore.layerMemory)),
+  );
 });

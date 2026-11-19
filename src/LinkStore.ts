@@ -1,4 +1,4 @@
-import type * as Cloudflare from "@alchemy.run/cloudflare";
+import * as Cloudflare from "@alchemy.run/cloudflare";
 import { RuntimeContext } from "alchemy/RuntimeContext";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -23,6 +23,9 @@ export interface LinkStoreShape {
   // Fails with CodeTaken if a link with this code already exists.
   readonly create: (link: Link) => Effect.Effect<void, CodeTaken | StoreError>;
   readonly get: (code: Code) => Effect.Effect<Link, LinkNotFound | StoreError>;
+  // Best effort: never fails and may return before the click is persisted.
+  readonly recordClick: (code: Code) => Effect.Effect<void>;
+  readonly clicks: (code: Code) => Effect.Effect<number, StoreError>;
 }
 
 // Persistence for short links. Handlers depend on this tag; the Worker picks
@@ -35,6 +38,7 @@ export class LinkStore extends Context.Service<LinkStore, LinkStoreShape>()(
     LinkStore,
     Effect.gen(function* () {
       const links = yield* Ref.make<ReadonlyMap<Code, Link>>(new Map());
+      const counts = yield* Ref.make<ReadonlyMap<Code, number>>(new Map());
 
       const create = Effect.fn("LinkStore.create")(function* (link: Link) {
         const inserted = yield* Ref.modify(links, (map) =>
@@ -49,7 +53,12 @@ export class LinkStore extends Context.Service<LinkStore, LinkStoreShape>()(
         return link;
       });
 
-      return LinkStore.of({ create, get });
+      const recordClick = (code: Code) =>
+        Ref.update(counts, (map) => new Map(map).set(code, (map.get(code) ?? 0) + 1));
+
+      const clicks = (code: Code) => Effect.map(Ref.get(counts), (map) => map.get(code) ?? 0);
+
+      return LinkStore.of({ create, get, recordClick, clicks });
     }),
   );
 
@@ -57,16 +66,22 @@ export class LinkStore extends Context.Service<LinkStore, LinkStoreShape>()(
   // KV calls only run inside a request (they require RuntimeContext), so provide
   // this layer per request in `fetch`.
   //
-  // KV has no put-if-absent: `create` is check-then-put, so two concurrent creates
-  // of the same code can both succeed (last write wins). Acceptable for random
-  // codes; a Durable Object would make it exact.
+  // KV has no put-if-absent and no atomic increment, so both writes here are
+  // read-then-write:
+  // - `create`: two concurrent creates of the same code can both succeed (last
+  //   write wins). Fine for random codes.
+  // - `recordClick`: concurrent clicks overwrite each other, reads can be up to
+  //   ~60s stale at other edge locations, and KV allows ~1 write/sec per key.
+  //   Counts undercount under load. A Durable Object per code would make both exact.
   static readonly layerKv = (kv: Cloudflare.KV.ReadWriteNamespaceClient) =>
     Layer.effect(
       LinkStore,
       Effect.gen(function* () {
         const runtime = yield* RuntimeContext;
         const LinkJson = Schema.fromJsonString(Link);
+        const ClickCount = Schema.NumberFromString.check(Schema.isInt());
         const key = (code: Code) => `link:${code}`;
+        const clicksKey = (code: Code) => `clicks:${code}`;
 
         const run = <A, E>(operation: string, effect: Effect.Effect<A, E, RuntimeContext>) =>
           effect.pipe(
@@ -87,7 +102,22 @@ export class LinkStore extends Context.Service<LinkStore, LinkStoreShape>()(
           return yield* run("decode", Schema.decodeEffect(LinkJson)(json));
         });
 
-        return LinkStore.of({ create, get });
+        const clicks = Effect.fn("LinkStore.clicks")(function* (code: Code) {
+          const value = yield* run("get", kv.get(clicksKey(code)));
+          if (value === null) return 0;
+          return yield* run("decode", Schema.decodeEffect(ClickCount)(value));
+        });
+
+        // Runs after the response is sent (ctx.waitUntil), so redirects don't wait on KV.
+        const recordClick = (code: Code) =>
+          Cloudflare.waitUntil(
+            Effect.gen(function* () {
+              const current = yield* clicks(code);
+              yield* run("put", kv.put(clicksKey(code), String(current + 1)));
+            }).pipe(Effect.catchTag("StoreError", (e) => Effect.logWarning("click not recorded", e))),
+          ).pipe(Effect.provideService(RuntimeContext, runtime));
+
+        return LinkStore.of({ create, get, recordClick, clicks });
       }),
     );
 }

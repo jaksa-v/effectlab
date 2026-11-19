@@ -1,13 +1,19 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Effect from "effect/Effect";
-import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import { handler } from "./Api.ts";
+import { LinkStore } from "./LinkStore.ts";
 
-// The outer Effect runs once when the Worker is constructed (bind resources here);
-// `fetch` runs per request.
+export const Links = Cloudflare.KV.Namespace("Links");
+
+// The outer Effect is the setup phase: it binds resources (at deploy) and gets
+// their clients (at runtime). `fetch` runs per request.
 export default Cloudflare.Worker(
   "Api",
   { main: import.meta.url },
-  Effect.succeed({
-    fetch: Effect.succeed(HttpServerResponse.text("hello from effectlab")),
-  }),
+  Effect.gen(function* () {
+    const kv = yield* Cloudflare.KV.ReadWriteNamespace(Links);
+    return {
+      fetch: handler.pipe(Effect.provide(LinkStore.layerKv(kv))),
+    };
+  }).pipe(Effect.provide(Cloudflare.KV.ReadWriteNamespaceBinding)),
 );

@@ -6,10 +6,17 @@ export const Code = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{4,32}$/
 );
 export type Code = typeof Code.Type;
 
-// A stored short link. `url` is validated at the HTTP boundary (milestone 3).
+// An absolute http(s) URL, kept as a string so it round-trips through JSON as-is.
+export const Url = Schema.String.check(
+  Schema.makeFilter((s) => {
+    const url = URL.parse(s);
+    return (url?.protocol === "http:" || url?.protocol === "https:") || "must be an absolute http(s) URL";
+  }),
+);
+
 export const Link = Schema.Struct({
   code: Code,
-  url: Schema.String,
+  url: Url,
   createdAt: Schema.DateTimeUtcFromString,
 });
 export interface Link extends Schema.Schema.Type<typeof Link> {}

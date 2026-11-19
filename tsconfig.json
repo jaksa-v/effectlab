@@ -17,8 +17,15 @@
     "noUncheckedSideEffectImports": true,
     "moduleDetection": "force",
     "skipLibCheck": true,
-    // Alchemy Workers are built on effect/http, which Effect 4 still marks unstable.
-    "plugins": [{ "name": "@effect/language-service", "allowedUnstableApis": ["effect/http"] }]
+    // Effect 4 still marks effect/http (Alchemy Workers) and @effect/vitest unstable.
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "allowedUnstableApis": ["effect/http", "@effect/vitest"],
+        // Tagged errors are already distinct by `_tag`; brands would only add noise.
+        "diagnosticSeverity": { "schemaClassMissingBrand": "off" }
+      }
+    ]
   },
   "include": ["alchemy.run.ts", "src", "test"]
 }

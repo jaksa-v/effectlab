@@ -7,9 +7,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 export default Cloudflare.Worker(
   "Api",
   { main: import.meta.url },
-  Effect.gen(function* () {
-    return {
-      fetch: Effect.succeed(HttpServerResponse.text("hello from effectlab")),
-    };
+  Effect.succeed({
+    fetch: Effect.succeed(HttpServerResponse.text("hello from effectlab")),
   }),
 );

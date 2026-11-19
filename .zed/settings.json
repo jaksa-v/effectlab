@@ -1,0 +1,16 @@
+// Effect-aware TypeScript via the "Effect Language Service (tsgo)" extension,
+// plus Oxlint via the "Oxc" extension. Both extensions must be installed.
+{
+  "languages": {
+    "TypeScript": {
+      "language_servers": ["effect-tsgo", "oxlint", "!vtsls", "!typescript-language-server", "!eslint", "!tailwindcss-language-server"]
+    },
+    "TSX": {
+      "language_servers": ["effect-tsgo", "oxlint", "!vtsls", "!typescript-language-server", "!eslint", "!tailwindcss-language-server"]
+    }
+  },
+  "lsp": {
+    // Keep in sync with @effect/tsgo in package.json.
+    "effect-tsgo": { "settings": { "package_version": "0.70.0" } }
+  }
+}

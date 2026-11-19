@@ -1,0 +1,31 @@
+{
+  "name": "effectlab",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "prepare": "effect-tsgo patch --typescript --oxlint"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.21.0",
+      "onFail": "download"
+    }
+  },
+  "packageManager": "pnpm@12.21.0",
+  "type": "module",
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "oxlint-tsgolint": "7.0.2007",
+    "oxlint": "1.94.0",
+    "@effect/tsgo": "0.70.0"
+  },
+  "dependencies": {
+    "effect": "^4.1.4"
+  }
+}

@@ -7,8 +7,6 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { handler } from "../src/Api.ts";
 import { LinkStore, StoreError } from "../src/LinkStore.ts";
 
-// Runs the handler for one request against whatever LinkStore is in context.
-// With a body it's a JSON POST, otherwise a GET.
 const call = (path: string, body?: unknown) =>
   Effect.gen(function* () {
     const url = `http://short.test${path}`;
@@ -21,7 +19,10 @@ const call = (path: string, body?: unknown) =>
             body: JSON.stringify(body),
           });
     const response = yield* handler.pipe(
-      Effect.provideService(HttpServerRequest.HttpServerRequest, HttpServerRequest.fromWeb(request)),
+      Effect.provideService(
+        HttpServerRequest.HttpServerRequest,
+        HttpServerRequest.fromWeb(request),
+      ),
     );
     return HttpServerResponse.toWeb(response);
   });
@@ -29,6 +30,19 @@ const call = (path: string, body?: unknown) =>
 const json = (response: Response) => Effect.promise((): Promise<unknown> => response.json());
 
 const Created = Schema.Struct({ code: Schema.String, shortUrl: Schema.String });
+
+const storeDown = () =>
+  Effect.fail(new StoreError({ operation: "test", cause: new Error("down") }));
+
+const failingStore = Layer.succeed(
+  LinkStore,
+  LinkStore.of({
+    create: storeDown,
+    get: storeDown,
+    recordClick: () => Effect.void,
+    clicks: storeDown,
+  }),
+);
 
 describe("Api", () => {
   it.effect("creates a link, redirects to it, and counts the click", () =>
@@ -81,14 +95,3 @@ describe("Api", () => {
     }).pipe(Effect.provide(failingStore)),
   );
 });
-
-// Every operation fails as if the backend were down.
-const failingStore = Layer.succeed(
-  LinkStore,
-  LinkStore.of({
-    create: () => Effect.fail(new StoreError({ operation: "put", cause: new Error("down") })),
-    get: () => Effect.fail(new StoreError({ operation: "get", cause: new Error("down") })),
-    recordClick: () => Effect.void,
-    clicks: () => Effect.fail(new StoreError({ operation: "get", cause: new Error("down") })),
-  }),
-);

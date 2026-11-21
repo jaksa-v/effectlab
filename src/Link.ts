@@ -1,16 +1,15 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-// The short code in `/:code`. URL-safe so it never needs escaping.
 export const Code = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{4,32}$/)).pipe(
   Schema.brand("Code"),
 );
 export type Code = typeof Code.Type;
 
-// An absolute http(s) URL, kept as a string so it round-trips through JSON as-is.
 export const Url = Schema.String.check(
   Schema.makeFilter((s) => {
-    const url = URL.parse(s);
-    return (url?.protocol === "http:" || url?.protocol === "https:") || "must be an absolute http(s) URL";
+    const protocol = URL.parse(s)?.protocol;
+    return protocol === "http:" || protocol === "https:" || "must be an absolute http(s) URL";
   }),
 );
 
@@ -20,3 +19,10 @@ export const Link = Schema.Struct({
   createdAt: Schema.DateTimeUtcFromString,
 });
 export interface Link extends Schema.Schema.Type<typeof Link> {}
+
+const CODE_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+export const randomCode = Effect.sync(() => {
+  const bytes = crypto.getRandomValues(new Uint8Array(7));
+  return Code.make(Array.from(bytes, (b) => CODE_ALPHABET.charAt(b & 63)).join(""));
+});

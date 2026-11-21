@@ -3,10 +3,24 @@
 {
   "languages": {
     "TypeScript": {
-      "language_servers": ["effect-tsgo", "oxlint", "!vtsls", "!typescript-language-server", "!eslint", "!tailwindcss-language-server"]
+      "language_servers": [
+        "effect-tsgo",
+        "oxlint",
+        "!vtsls",
+        "!typescript-language-server",
+        "!eslint",
+        "!tailwindcss-language-server"
+      ]
     },
     "TSX": {
-      "language_servers": ["effect-tsgo", "oxlint", "!vtsls", "!typescript-language-server", "!eslint", "!tailwindcss-language-server"]
+      "language_servers": [
+        "effect-tsgo",
+        "oxlint",
+        "!vtsls",
+        "!typescript-language-server",
+        "!eslint",
+        "!tailwindcss-language-server"
+      ]
     }
   },
   "lsp": {

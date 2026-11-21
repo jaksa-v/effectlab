@@ -1,7 +1,6 @@
 {
   "$schema": "./node_modules/@effect/tsgo/schema.json",
   "compilerOptions": {
-    // Alchemy bundles the Worker; tsc only typechecks.
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "module": "nodenext",
@@ -17,12 +16,10 @@
     "noUncheckedSideEffectImports": true,
     "moduleDetection": "force",
     "skipLibCheck": true,
-    // Effect 4 still marks effect/http (Alchemy Workers) and @effect/vitest unstable.
     "plugins": [
       {
         "name": "@effect/language-service",
         "allowedUnstableApis": ["effect/http", "@effect/vitest"],
-        // Tagged errors are already distinct by `_tag`; brands would only add noise.
         "diagnosticSeverity": { "schemaClassMissingBrand": "off" }
       }
     ]

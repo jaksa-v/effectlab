@@ -1,19 +1,34 @@
 {
   "name": "effectlab",
-  "version": "1.0.0",
-  "description": "",
+  "private": true,
+  "type": "module",
   "scripts": {
     "dev": "alchemy dev",
     "deploy": "alchemy deploy",
     "destroy": "alchemy destroy",
     "typecheck": "tsc",
     "lint": "oxlint",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "test": "vitest run",
     "prepare": "effect-tsgo patch --typescript --oxlint"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "dependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.87",
+    "@effect/platform-node": "4.1.4",
+    "alchemy": "2.0.0-beta.87",
+    "effect": "4.1.4"
+  },
+  "devDependencies": {
+    "@effect/tsgo": "0.70.0",
+    "@effect/vitest": "4.1.4",
+    "@types/node": "26.6.6",
+    "oxfmt": "0.79.0",
+    "oxlint": "1.94.0",
+    "oxlint-tsgolint": "7.0.2007",
+    "typescript": "^7.0.2",
+    "vitest": "5.1.1"
+  },
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
@@ -21,21 +36,5 @@
       "onFail": "download"
     }
   },
-  "packageManager": "pnpm@12.21.0",
-  "type": "module",
-  "devDependencies": {
-    "@effect/tsgo": "0.70.0",
-    "@effect/vitest": "4.1.4",
-    "@types/node": "26.6.6",
-    "oxlint": "1.94.0",
-    "oxlint-tsgolint": "7.0.2007",
-    "typescript": "^7.0.2",
-    "vitest": "5.1.1"
-  },
-  "dependencies": {
-    "@alchemy.run/cloudflare": "2.0.0-beta.87",
-    "@effect/platform-node": "4.1.4",
-    "alchemy": "2.0.0-beta.87",
-    "effect": "4.1.4"
-  }
+  "packageManager": "pnpm@12.21.0"
 }

@@ -14,14 +14,14 @@ export const Upload = Schema.Struct({
 export interface Upload extends Schema.Schema.Type<typeof Upload> {}
 
 export const Job = Schema.Union([
-  Schema.Struct({ ...Upload.fields, status: Schema.Literal("received") }),
+  Schema.Struct({ ...Upload.fields, status: Schema.tag("received") }),
   Schema.Struct({
     ...Upload.fields,
-    status: Schema.Literal("done"),
+    status: Schema.tag("done"),
     width: Schema.Int,
     height: Schema.Int,
   }),
-  Schema.Struct({ ...Upload.fields, status: Schema.Literal("failed"), error: Schema.String }),
+  Schema.Struct({ ...Upload.fields, status: Schema.tag("failed"), error: Schema.String }),
 ]);
 export type Job = typeof Job.Type;
 

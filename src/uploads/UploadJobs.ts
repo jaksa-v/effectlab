@@ -3,9 +3,9 @@ import * as Effect from "effect/Effect";
 import * as Random from "effect/Random";
 import * as Schema from "effect/Schema";
 import type { InfraError } from "../InfraError.ts";
-import { readDimensions } from "./ImageHeader.ts";
+import { detectImageType, readDimensions } from "./ImageHeader.ts";
 import { JobStore } from "./JobStore.ts";
-import { Upload, UploadId } from "./Upload.ts";
+import { toUpload, Upload, UploadId } from "./Upload.ts";
 import { UploadQueue } from "./UploadQueue.ts";
 import { UploadStore } from "./UploadStore.ts";
 
@@ -15,6 +15,11 @@ export interface JobMessage {
   ack(): void;
   retry(options: { delaySeconds: number }): void;
 }
+
+class UnsupportedMediaType extends Schema.TaggedError<UnsupportedMediaType>()(
+  "UnsupportedMediaType",
+  {},
+) {}
 
 class UnreadableImage extends Schema.TaggedError<UnreadableImage>()("UnreadableImage", {
   id: UploadId,
@@ -32,7 +37,38 @@ export const backoffSeconds = (attempts: number, random: number) => {
 
 const decodeUpload = Schema.decodeUnknownEffect(Upload);
 
-const retry = (message: JobMessage, cause: InfraError) =>
+const enqueueOrDefer = Effect.fn("UploadJobs.enqueueOrDefer")(function* (upload: Upload) {
+  const queue = yield* UploadQueue;
+  yield* queue
+    .enqueue(upload)
+    .pipe(
+      Effect.catchTag("InfraError", (error) =>
+        Effect.logWarning("enqueue failed, the stale-job sweep will retry it", error),
+      ),
+    );
+});
+
+export const acceptUpload = Effect.fn("UploadJobs.accept")(function* (bytes: Uint8Array) {
+  const jobs = yield* JobStore;
+  const store = yield* UploadStore;
+  const contentType = detectImageType(bytes);
+  if (contentType === undefined) return yield* new UnsupportedMediaType();
+
+  const upload = { id: UploadId.make(crypto.randomUUID()), contentType, size: bytes.byteLength };
+  const job = yield* jobs.create(upload);
+  yield* store.put(upload, bytes);
+  yield* enqueueOrDefer(upload);
+  return job;
+});
+
+export const retryUpload = Effect.fn("UploadJobs.retry")(function* (id: UploadId) {
+  const jobs = yield* JobStore;
+  const job = yield* jobs.restart(id);
+  yield* enqueueOrDefer(toUpload(job));
+  return job;
+});
+
+const retryLater = (message: JobMessage, cause: InfraError) =>
   Effect.gen(function* () {
     const delaySeconds = backoffSeconds(message.attempts, yield* Random.next);
     yield* Effect.logWarning("upload job failed, retrying", {
@@ -57,7 +93,7 @@ const failJob = (message: JobMessage, id: UploadId, reason: string) =>
     message.ack();
   });
 
-export const handleJob = Effect.fn("handleJob")(function* (message: JobMessage) {
+export const handleJob = Effect.fn("UploadJobs.handle")(function* (message: JobMessage) {
   const jobs = yield* JobStore;
   const store = yield* UploadStore;
   yield* Effect.gen(function* () {
@@ -73,21 +109,23 @@ export const handleJob = Effect.fn("handleJob")(function* (message: JobMessage) 
       UploadNotFound: ({ id }) => failJob(message, id, "upload not found"),
       UnreadableImage: ({ id }) => failJob(message, id, "unreadable image header"),
     }),
-    Effect.catchTag("InfraError", (cause) => retry(message, cause)),
+    Effect.catchTag("InfraError", (cause) => retryLater(message, cause)),
   );
 });
 
-export const handleDeadLetter = Effect.fn("handleDeadLetter")(function* (message: JobMessage) {
+export const handleDeadLetter = Effect.fn("UploadJobs.handleDeadLetter")(function* (
+  message: JobMessage,
+) {
   yield* decodeUpload(message.body).pipe(
     Effect.flatMap((upload) => failJob(message, upload.id, "retries exhausted")),
     Effect.catchTags({
       SchemaError: (error) => discard(message, error.message),
-      InfraError: (cause) => retry(message, cause),
+      InfraError: (cause) => retryLater(message, cause),
     }),
   );
 });
 
-export const sweepStaleJobs = Effect.fn("sweepStaleJobs")(function* () {
+export const sweepStaleJobs = Effect.fn("UploadJobs.sweepStale")(function* () {
   const jobs = yield* JobStore;
   const queue = yield* UploadQueue;
   const now = yield* Clock.currentTimeMillis;

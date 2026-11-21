@@ -6,7 +6,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import { camelToSnake, snakeToCamel } from "effect/String";
-import { InfraError } from "../InfraError.ts";
+import { infraError } from "../InfraError.ts";
 import type { Dimensions } from "./ImageHeader.ts";
 import { JobNotFailed, JobNotFound, JobStore } from "./JobStore.ts";
 import { Job, Upload, type UploadId } from "./Upload.ts";
@@ -23,20 +23,19 @@ export const layer = Effect.fn(function* (database: Cloudflare.D1.QueryDatabaseC
 });
 
 export const make = (sql: SqlClient.SqlClient) => {
-  const run = <A, E>(operation: string, effect: Effect.Effect<A, E>) =>
-    Effect.mapError(effect, (cause) => new InfraError({ operation, cause }));
-
   const create = Effect.fn("JobStore.create")(function* (upload: Upload) {
     const job: Job = { ...upload, status: "received" };
     const updatedAt = yield* Clock.currentTimeMillis;
-    yield* run("create", sql`INSERT INTO jobs ${sql.insert({ ...job, updatedAt })}`);
+    yield* sql`INSERT INTO jobs ${sql.insert({ ...job, updatedAt })}`.pipe(
+      infraError("JobStore.create"),
+    );
     return job;
   });
 
   const get = Effect.fn("JobStore.get")(function* (id: UploadId) {
-    const [job] = yield* run(
-      "get",
-      sql`SELECT * FROM jobs WHERE id = ${id}`.pipe(Effect.flatMap(decodeJobs)),
+    const [job] = yield* sql`SELECT * FROM jobs WHERE id = ${id}`.pipe(
+      Effect.flatMap(decodeJobs),
+      infraError("JobStore.get"),
     );
     if (job === undefined) return yield* new JobNotFound({ id });
     return job;
@@ -47,28 +46,22 @@ export const make = (sql: SqlClient.SqlClient) => {
     { width, height }: Dimensions,
   ) {
     const now = yield* Clock.currentTimeMillis;
-    yield* run(
-      "complete",
-      sql`UPDATE jobs SET status = 'done', width = ${width}, height = ${height},
-        error = NULL, updated_at = ${now} WHERE id = ${id}`,
-    );
+    yield* sql`UPDATE jobs SET status = 'done', width = ${width}, height = ${height},
+      error = NULL, updated_at = ${now} WHERE id = ${id}`.pipe(infraError("JobStore.complete"));
   });
 
   const fail = Effect.fn("JobStore.fail")(function* (id: UploadId, reason: string) {
     const now = yield* Clock.currentTimeMillis;
-    yield* run(
-      "fail",
-      sql`UPDATE jobs SET status = 'failed', error = ${reason}, updated_at = ${now}
-        WHERE id = ${id} AND status <> 'done'`,
-    );
+    yield* sql`UPDATE jobs SET status = 'failed', error = ${reason}, updated_at = ${now}
+      WHERE id = ${id} AND status <> 'done'`.pipe(infraError("JobStore.fail"));
   });
 
   const restart = Effect.fn("JobStore.restart")(function* (id: UploadId) {
     const now = yield* Clock.currentTimeMillis;
-    const [job] = yield* run(
-      "restart",
-      sql`UPDATE jobs SET status = 'received', error = NULL, updated_at = ${now}
-        WHERE id = ${id} AND status = 'failed' RETURNING *`.pipe(Effect.flatMap(decodeJobs)),
+    const [job] = yield* sql`UPDATE jobs SET status = 'received', error = NULL,
+      updated_at = ${now} WHERE id = ${id} AND status = 'failed' RETURNING *`.pipe(
+      Effect.flatMap(decodeJobs),
+      infraError("JobStore.restart"),
     );
     if (job !== undefined) return job;
     yield* get(id);
@@ -77,10 +70,11 @@ export const make = (sql: SqlClient.SqlClient) => {
 
   const claimStale = Effect.fn("JobStore.claimStale")(function* (cutoff: number) {
     const now = yield* Clock.currentTimeMillis;
-    return yield* run(
-      "claimStale",
-      sql`UPDATE jobs SET updated_at = ${now} WHERE status = 'received' AND updated_at < ${cutoff}
-        RETURNING id, content_type, size`.pipe(Effect.flatMap(decodeUploads)),
+    return yield* sql`UPDATE jobs SET updated_at = ${now}
+      WHERE status = 'received' AND updated_at < ${cutoff}
+      RETURNING id, content_type, size`.pipe(
+      Effect.flatMap(decodeUploads),
+      infraError("JobStore.claimStale"),
     );
   });
 

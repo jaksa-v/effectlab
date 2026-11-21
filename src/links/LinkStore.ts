@@ -39,10 +39,13 @@ export class LinkStore extends Context.Service<LinkStore, LinkStoreShape>()("eff
         return link;
       });
 
-      const recordClick = (code: Code) =>
-        Ref.update(counts, (map) => new Map(map).set(code, (map.get(code) ?? 0) + 1));
+      const recordClick = Effect.fn("LinkStore.recordClick")(function* (code: Code) {
+        yield* Ref.update(counts, (map) => new Map(map).set(code, (map.get(code) ?? 0) + 1));
+      });
 
-      const clicks = (code: Code) => Effect.map(Ref.get(counts), (map) => map.get(code) ?? 0);
+      const clicks = Effect.fn("LinkStore.clicks")(function* (code: Code) {
+        return (yield* Ref.get(counts)).get(code) ?? 0;
+      });
 
       return LinkStore.of({ create, get, recordClick, clicks });
     }),

@@ -5,13 +5,19 @@ import * as Schema from "effect/Schema";
 import { LinkStore } from "../../src/links/LinkStore.ts";
 import { InfraError } from "../../src/InfraError.ts";
 import { UploadQueue } from "../../src/uploads/UploadQueue.ts";
-import { UploadStore } from "../../src/uploads/UploadStore.ts";
+import { UploadNotFound, UploadStore } from "../../src/uploads/UploadStore.ts";
 import { call, json, postJson } from "../http.ts";
 
 const Created = Schema.Struct({ code: Schema.String, shortUrl: Schema.String });
 
 const unusedUploads = Layer.mergeAll(
-  Layer.succeed(UploadStore, UploadStore.of({ put: () => Effect.void })),
+  Layer.succeed(
+    UploadStore,
+    UploadStore.of({
+      put: () => Effect.void,
+      get: (id) => Effect.fail(new UploadNotFound({ id })),
+    }),
+  ),
   Layer.succeed(UploadQueue, UploadQueue.of({ enqueue: () => Effect.void })),
 );
 

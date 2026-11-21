@@ -5,7 +5,7 @@ import * as Ref from "effect/Ref";
 import { LinkStore } from "../../src/links/LinkStore.ts";
 import type { Upload } from "../../src/uploads/Upload.ts";
 import { UploadQueue } from "../../src/uploads/UploadQueue.ts";
-import { UploadStore } from "../../src/uploads/UploadStore.ts";
+import { UploadNotFound, UploadStore } from "../../src/uploads/UploadStore.ts";
 import { call, json } from "../http.ts";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
@@ -25,7 +25,13 @@ const withRecorders = <A, E, R>(test: (recorded: Recorded) => Effect.Effect<A, E
       Ref.update(ref, (all) => [...all, upload]);
     const services = Layer.mergeAll(
       LinkStore.layerMemory,
-      Layer.succeed(UploadStore, UploadStore.of({ put: append(stored) })),
+      Layer.succeed(
+        UploadStore,
+        UploadStore.of({
+          put: append(stored),
+          get: (id) => Effect.fail(new UploadNotFound({ id })),
+        }),
+      ),
       Layer.succeed(UploadQueue, UploadQueue.of({ enqueue: append(enqueued) })),
     );
     return yield* test({ stored, enqueued }).pipe(Effect.provide(services));

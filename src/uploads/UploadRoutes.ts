@@ -2,7 +2,8 @@ import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
-import { detectImageType, UnsupportedMediaType, UploadId } from "./Upload.ts";
+import { detectImageType } from "./ImageHeader.ts";
+import { UnsupportedMediaType, UploadId } from "./Upload.ts";
 import { UploadQueue } from "./UploadQueue.ts";
 import { UploadStore } from "./UploadStore.ts";
 

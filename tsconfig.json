@@ -19,7 +19,7 @@
     "plugins": [
       {
         "name": "@effect/language-service",
-        "allowedUnstableApis": ["effect/http", "@effect/vitest"],
+        "allowedUnstableApis": ["effect/http", "effect/ByteSize", "@effect/vitest"],
         "diagnosticSeverity": { "schemaClassMissingBrand": "off" }
       }
     ]

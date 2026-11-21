@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import { Code, Link } from "../src/Link.ts";
-import { LinkStore } from "../src/LinkStore.ts";
+import { Code, Link } from "../../src/links/Link.ts";
+import { LinkStore } from "../../src/links/LinkStore.ts";
 
 const makeLink = (code: string) =>
   Effect.map(DateTime.now, (createdAt) =>

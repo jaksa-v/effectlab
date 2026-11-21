@@ -4,7 +4,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { Code, Link } from "./Link.ts";
-import { CodeTaken, LinkNotFound, LinkStore, StoreError } from "./LinkStore.ts";
+import { StoreError } from "../StoreError.ts";
+import { CodeTaken, LinkNotFound, LinkStore } from "./LinkStore.ts";
 
 type StoredLink = typeof Link.Encoded;
 

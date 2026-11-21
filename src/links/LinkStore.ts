@@ -3,17 +3,13 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import { StoreError } from "../StoreError.ts";
 import { Code, Link } from "./Link.ts";
 
 export class CodeTaken extends Schema.TaggedError<CodeTaken>()("CodeTaken", { code: Code }) {}
 
 export class LinkNotFound extends Schema.TaggedError<LinkNotFound>()("LinkNotFound", {
   code: Code,
-}) {}
-
-export class StoreError extends Schema.TaggedError<StoreError>()("StoreError", {
-  operation: Schema.String,
-  cause: Schema.Defect(),
 }) {}
 
 export interface LinkStoreShape {

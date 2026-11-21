@@ -4,6 +4,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { LinkStore } from "../../src/links/LinkStore.ts";
 import { InfraError } from "../../src/InfraError.ts";
+import { JobStore } from "../../src/uploads/JobStore.ts";
 import { UploadQueue } from "../../src/uploads/UploadQueue.ts";
 import { UploadNotFound, UploadStore } from "../../src/uploads/UploadStore.ts";
 import { call, json, postJson } from "../http.ts";
@@ -11,6 +12,7 @@ import { call, json, postJson } from "../http.ts";
 const Created = Schema.Struct({ code: Schema.String, shortUrl: Schema.String });
 
 const unusedUploads = Layer.mergeAll(
+  JobStore.layerMemory,
   Layer.succeed(
     UploadStore,
     UploadStore.of({

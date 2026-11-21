@@ -17,3 +17,15 @@ export class UnsupportedMediaType extends Schema.TaggedError<UnsupportedMediaTyp
   "UnsupportedMediaType",
   {},
 ) {}
+
+export const Job = Schema.Union([
+  Schema.Struct({ ...Upload.fields, status: Schema.Literal("received") }),
+  Schema.Struct({
+    ...Upload.fields,
+    status: Schema.Literal("done"),
+    width: Schema.Int,
+    height: Schema.Int,
+  }),
+  Schema.Struct({ ...Upload.fields, status: Schema.Literal("failed"), error: Schema.String }),
+]);
+export type Job = typeof Job.Type;

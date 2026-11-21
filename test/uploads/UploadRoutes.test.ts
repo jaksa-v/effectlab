@@ -2,8 +2,10 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
 import { LinkStore } from "../../src/links/LinkStore.ts";
-import type { Upload } from "../../src/uploads/Upload.ts";
+import { JobStore, toUpload } from "../../src/uploads/JobStore.ts";
+import { Job, type Upload } from "../../src/uploads/Upload.ts";
 import { UploadQueue } from "../../src/uploads/UploadQueue.ts";
 import { UploadNotFound, UploadStore } from "../../src/uploads/UploadStore.ts";
 import { call, json } from "../http.ts";
@@ -11,6 +13,12 @@ import { call, json } from "../http.ts";
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 
 const upload = (body: Uint8Array) => call("/uploads", { method: "POST", body });
+
+const uploadPng = Effect.gen(function* () {
+  const response = yield* upload(PNG);
+  expect(response.status).toBe(201);
+  return yield* Schema.decodeUnknownEffect(Job)(yield* json(response));
+});
 
 interface Recorded {
   readonly stored: Ref.Ref<ReadonlyArray<Upload>>;
@@ -25,6 +33,7 @@ const withRecorders = <A, E, R>(test: (recorded: Recorded) => Effect.Effect<A, E
       Ref.update(ref, (all) => [...all, upload]);
     const services = Layer.mergeAll(
       LinkStore.layerMemory,
+      JobStore.layerMemory,
       Layer.succeed(
         UploadStore,
         UploadStore.of({
@@ -38,15 +47,55 @@ const withRecorders = <A, E, R>(test: (recorded: Recorded) => Effect.Effect<A, E
   });
 
 describe("UploadRoutes", () => {
-  it.effect("stores an image, enqueues a job, and returns its metadata", () =>
+  it.effect("records a received job, stores the image and enqueues it", () =>
     withRecorders(({ stored, enqueued }) =>
       Effect.gen(function* () {
-        const response = yield* upload(PNG);
-        expect(response.status).toBe(201);
-        const body = yield* json(response);
-        expect(body).toMatchObject({ contentType: "image/png", size: PNG.byteLength });
-        expect(yield* Ref.get(stored)).toEqual([body]);
-        expect(yield* Ref.get(enqueued)).toEqual([body]);
+        const job = yield* uploadPng;
+        expect(job).toMatchObject({ contentType: "image/png", size: PNG.byteLength });
+        expect(job.status).toBe("received");
+        expect(yield* Ref.get(stored)).toEqual([toUpload(job)]);
+        expect(yield* Ref.get(enqueued)).toEqual([toUpload(job)]);
+
+        const status = yield* call(`/uploads/${job.id}`);
+        expect(status.status).toBe(200);
+        expect(yield* json(status)).toEqual(job);
+      }),
+    ),
+  );
+
+  it.effect("returns 404 for an unknown upload", () =>
+    withRecorders(() =>
+      Effect.gen(function* () {
+        const response = yield* call(`/uploads/${crypto.randomUUID()}`);
+        expect(response.status).toBe(404);
+      }),
+    ),
+  );
+
+  it.effect("re-enqueues a failed upload on retry", () =>
+    withRecorders(({ enqueued }) =>
+      Effect.gen(function* () {
+        const job = yield* uploadPng;
+        yield* (yield* JobStore).fail(job.id, "boom");
+        expect(yield* json(yield* call(`/uploads/${job.id}`))).toMatchObject({
+          status: "failed",
+          error: "boom",
+        });
+
+        const retried = yield* call(`/uploads/${job.id}/retry`, { method: "POST" });
+        expect(retried.status).toBe(202);
+        expect(yield* json(retried)).toEqual(job);
+        expect(yield* Ref.get(enqueued)).toEqual([toUpload(job), toUpload(job)]);
+      }),
+    ),
+  );
+
+  it.effect("refuses to retry an upload that hasn't failed with 409", () =>
+    withRecorders(() =>
+      Effect.gen(function* () {
+        const job = yield* uploadPng;
+        const response = yield* call(`/uploads/${job.id}/retry`, { method: "POST" });
+        expect(response.status).toBe(409);
       }),
     ),
   );

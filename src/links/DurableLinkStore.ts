@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { Code, Link } from "./Link.ts";
-import { StoreError } from "../StoreError.ts";
+import { InfraError } from "../InfraError.ts";
 import { CodeTaken, LinkNotFound, LinkStore } from "./LinkStore.ts";
 
 type StoredLink = typeof Link.Encoded;
@@ -40,7 +40,7 @@ export const layer = (links: Cloudflare.DurableObject<LinkObject>) =>
       const run = <A, E>(operation: string, effect: Effect.Effect<A, E, RuntimeContext>) =>
         effect.pipe(
           Effect.provideService(RuntimeContext, runtime),
-          Effect.mapError((cause) => new StoreError({ operation, cause })),
+          Effect.mapError((cause) => new InfraError({ operation, cause })),
         );
 
       const create = Effect.fn("LinkStore.create")(function* (link: Link) {
@@ -60,7 +60,7 @@ export const layer = (links: Cloudflare.DurableObject<LinkObject>) =>
       const recordClick = (code: Code) =>
         Cloudflare.waitUntil(
           run("recordClick", links.getByName(code).recordClick()).pipe(
-            Effect.catchTag("StoreError", (e) => Effect.logWarning("click not recorded", e)),
+            Effect.catchTag("InfraError", (e) => Effect.logWarning("click not recorded", e)),
           ),
         ).pipe(Effect.provideService(RuntimeContext, runtime));
 

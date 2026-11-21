@@ -3,19 +3,25 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { LinkStore } from "../../src/links/LinkStore.ts";
-import { StoreError } from "../../src/StoreError.ts";
+import { InfraError } from "../../src/InfraError.ts";
+import { UploadQueue } from "../../src/uploads/UploadQueue.ts";
 import { UploadStore } from "../../src/uploads/UploadStore.ts";
 import { call, json, postJson } from "../http.ts";
 
 const Created = Schema.Struct({ code: Schema.String, shortUrl: Schema.String });
 
-const stores = Layer.mergeAll(LinkStore.layerMemory, UploadStore.layerMemory);
+const unusedUploads = Layer.mergeAll(
+  Layer.succeed(UploadStore, UploadStore.of({ put: () => Effect.void })),
+  Layer.succeed(UploadQueue, UploadQueue.of({ enqueue: () => Effect.void })),
+);
+
+const stores = Layer.mergeAll(LinkStore.layerMemory, unusedUploads);
 
 const storeDown = () =>
-  Effect.fail(new StoreError({ operation: "test", cause: new Error("down") }));
+  Effect.fail(new InfraError({ operation: "test", cause: new Error("down") }));
 
 const failingStores = Layer.mergeAll(
-  UploadStore.layerMemory,
+  unusedUploads,
   Layer.succeed(
     LinkStore,
     LinkStore.of({

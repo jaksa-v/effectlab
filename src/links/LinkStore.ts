@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import { StoreError } from "../StoreError.ts";
+import { InfraError } from "../InfraError.ts";
 import { Code, Link } from "./Link.ts";
 
 export class CodeTaken extends Schema.TaggedError<CodeTaken>()("CodeTaken", { code: Code }) {}
@@ -13,10 +13,10 @@ export class LinkNotFound extends Schema.TaggedError<LinkNotFound>()("LinkNotFou
 }) {}
 
 export interface LinkStoreShape {
-  readonly create: (link: Link) => Effect.Effect<void, CodeTaken | StoreError>;
-  readonly get: (code: Code) => Effect.Effect<Link, LinkNotFound | StoreError>;
+  readonly create: (link: Link) => Effect.Effect<void, CodeTaken | InfraError>;
+  readonly get: (code: Code) => Effect.Effect<Link, LinkNotFound | InfraError>;
   readonly recordClick: (code: Code) => Effect.Effect<void>;
-  readonly clicks: (code: Code) => Effect.Effect<number, StoreError>;
+  readonly clicks: (code: Code) => Effect.Effect<number, InfraError>;
 }
 
 export class LinkStore extends Context.Service<LinkStore, LinkStoreShape>()("effectlab/LinkStore") {

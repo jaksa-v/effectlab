@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-export class StoreError extends Schema.TaggedError<StoreError>()("StoreError", {
+export class InfraError extends Schema.TaggedError<InfraError>()("InfraError", {
   operation: Schema.String,
   cause: Schema.Defect(),
 }) {}

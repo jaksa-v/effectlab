@@ -2,7 +2,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import { RuntimeContext } from "alchemy/RuntimeContext";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { StoreError } from "../StoreError.ts";
+import { InfraError } from "../InfraError.ts";
 import type { Upload } from "./Upload.ts";
 import { UploadStore } from "./UploadStore.ts";
 
@@ -19,7 +19,7 @@ export const layer = (bucket: Cloudflare.R2.ReadWriteBucketClient) =>
           .put(`uploads/${upload.id}`, bytes, { httpMetadata: { contentType: upload.contentType } })
           .pipe(
             Effect.provideService(RuntimeContext, runtime),
-            Effect.mapError((cause) => new StoreError({ operation: "put", cause })),
+            Effect.mapError((cause) => new InfraError({ operation: "put", cause })),
           );
       });
 

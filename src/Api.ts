@@ -44,7 +44,9 @@ export const handler = Effect.gen(function* () {
           ? errorResponse(413, "PayloadTooLarge")
           : errorResponse(400, "InvalidRequest", "unreadable request body"),
       ),
-    StoreError: (e) =>
-      Effect.logError("store failure", e).pipe(Effect.as(errorResponse(500, "InternalError"))),
+    InfraError: (e) =>
+      Effect.logError("infrastructure failure", e).pipe(
+        Effect.as(errorResponse(500, "InternalError")),
+      ),
   }),
 );

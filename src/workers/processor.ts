@@ -15,12 +15,10 @@ export default Cloudflare.Worker(
     const deadLetterQueue = yield* CloudflareUploadQueue.DeadLetterQueue;
     const uploads = yield* Cloudflare.R2.ReadWriteBucket(R2UploadStore.Bucket);
     const jobWriter = yield* Cloudflare.Queues.WriteQueue(jobQueue);
-    const deadLetterWriter = yield* Cloudflare.Queues.WriteQueue(deadLetterQueue);
     const jobs = yield* D1JobStore.layer(yield* Cloudflare.D1.QueryDatabase(D1JobStore.Database));
     const services = Layer.mergeAll(
       R2UploadStore.layer(uploads),
       CloudflareUploadQueue.layer(jobWriter),
-      CloudflareUploadQueue.deadLettersLayer(deadLetterWriter),
       jobs,
     );
 

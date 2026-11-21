@@ -53,7 +53,7 @@ const redirect = Effect.fn("LinkRoutes.redirect")(
     yield* store.recordClick(code);
     return HttpServerResponse.redirect(link.url, { status: 302 });
   },
-  Effect.catchTag("LinkNotFound", notFound),
+  Effect.catchTags({ SchemaError: notFound, LinkNotFound: notFound }),
 );
 
 const stats = Effect.fn("LinkRoutes.stats")(
@@ -69,7 +69,7 @@ const stats = Effect.fn("LinkRoutes.stats")(
       clicks,
     });
   },
-  Effect.catchTag("LinkNotFound", notFound),
+  Effect.catchTags({ SchemaError: notFound, LinkNotFound: notFound }),
 );
 
 export const routes = HttpRouter.addAll([

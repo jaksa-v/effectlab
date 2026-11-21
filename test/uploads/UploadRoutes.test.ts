@@ -4,6 +4,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import { InfraError } from "../../src/InfraError.ts";
 import { JobStore } from "../../src/uploads/JobStore.ts";
 import { Job, toUpload, type Upload } from "../../src/uploads/Upload.ts";
 import * as UploadRoutes from "../../src/uploads/UploadRoutes.ts";
@@ -29,7 +30,10 @@ interface Recorded {
   readonly enqueued: Ref.Ref<ReadonlyArray<Upload>>;
 }
 
-const withRecorders = <A, E, R>(test: (recorded: Recorded) => Effect.Effect<A, E, R>) =>
+const withRecorders = <A, E, R>(
+  test: (recorded: Recorded) => Effect.Effect<A, E, R>,
+  { queue = "ok" }: { readonly queue?: "ok" | "down" } = {},
+) =>
   Effect.gen(function* () {
     const stored = yield* Ref.make<ReadonlyArray<Upload>>([]);
     const enqueued = yield* Ref.make<ReadonlyArray<Upload>>([]);
@@ -44,7 +48,15 @@ const withRecorders = <A, E, R>(test: (recorded: Recorded) => Effect.Effect<A, E
           get: (id) => Effect.fail(new UploadNotFound({ id })),
         }),
       ),
-      Layer.succeed(UploadQueue, UploadQueue.of({ enqueue: append(enqueued) })),
+      Layer.succeed(
+        UploadQueue,
+        UploadQueue.of({
+          enqueue:
+            queue === "ok"
+              ? append(enqueued)
+              : () => Effect.fail(new InfraError({ operation: "enqueue", cause: "down" })),
+        }),
+      ),
     );
     return yield* test({ stored, enqueued }).pipe(Effect.provide(services));
   });
@@ -66,11 +78,24 @@ describe("UploadRoutes", () => {
     ),
   );
 
-  it.effect("returns 404 for an unknown upload", () =>
+  it.effect("still accepts the upload when enqueueing fails", () =>
+    withRecorders(
+      ({ stored }) =>
+        Effect.gen(function* () {
+          const job = yield* uploadPng;
+          expect(job.status).toBe("received");
+          expect(yield* Ref.get(stored)).toEqual([toUpload(job)]);
+        }),
+      { queue: "down" },
+    ),
+  );
+
+  it.effect("returns 404 for an unknown or malformed upload id", () =>
     withRecorders(() =>
       Effect.gen(function* () {
-        const response = yield* call(`/uploads/${crypto.randomUUID()}`);
-        expect(response.status).toBe(404);
+        expect((yield* call(`/uploads/${crypto.randomUUID()}`)).status).toBe(404);
+        expect((yield* call("/uploads/not-a-uuid")).status).toBe(404);
+        expect((yield* call("/uploads/not-a-uuid/retry", { method: "POST" })).status).toBe(404);
       }),
     ),
   );

@@ -68,9 +68,11 @@ describe("LinkRoutes", () => {
     }).pipe(Effect.provide(LinkStore.layerMemory)),
   );
 
-  it.effect("returns 404 for unknown codes and paths", () =>
+  it.effect("returns 404 for unknown or malformed codes and unknown paths", () =>
     Effect.gen(function* () {
       expect((yield* call("/nope")).status).toBe(404);
+      expect((yield* call("/ab")).status).toBe(404);
+      expect((yield* call("/favicon.ico")).status).toBe(404);
       expect((yield* call("/links/nope/stats")).status).toBe(404);
       expect((yield* call("/not/a/route")).status).toBe(404);
     }).pipe(Effect.provide(LinkStore.layerMemory)),

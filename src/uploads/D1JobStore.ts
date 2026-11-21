@@ -23,16 +23,12 @@ export const layer = Effect.fn(function* (database: Cloudflare.D1.QueryDatabaseC
   const run = <A, E>(operation: string, effect: Effect.Effect<A, E>) =>
     Effect.mapError(effect, (cause) => new InfraError({ operation, cause }));
 
-  const create = (upload: Upload) =>
-    run(
-      "create",
-      Effect.gen(function* () {
-        const job: Job = { ...upload, status: "received" };
-        const updatedAt = yield* Clock.currentTimeMillis;
-        yield* sql`INSERT INTO jobs ${sql.insert({ ...job, updatedAt })}`;
-        return job;
-      }),
-    );
+  const create = Effect.fn("JobStore.create")(function* (upload: Upload) {
+    const job: Job = { ...upload, status: "received" };
+    const updatedAt = yield* Clock.currentTimeMillis;
+    yield* run("create", sql`INSERT INTO jobs ${sql.insert({ ...job, updatedAt })}`);
+    return job;
+  });
 
   const get = Effect.fn("JobStore.get")(function* (id: UploadId) {
     const [job] = yield* run(
@@ -43,25 +39,26 @@ export const layer = Effect.fn(function* (database: Cloudflare.D1.QueryDatabaseC
     return job;
   });
 
-  const complete = (id: UploadId, { width, height }: Dimensions) =>
-    run(
+  const complete = Effect.fn("JobStore.complete")(function* (
+    id: UploadId,
+    { width, height }: Dimensions,
+  ) {
+    const now = yield* Clock.currentTimeMillis;
+    yield* run(
       "complete",
-      Effect.flatMap(
-        Clock.currentTimeMillis,
-        (now) => sql`UPDATE jobs SET status = 'done', width = ${width}, height = ${height},
-          error = NULL, updated_at = ${now} WHERE id = ${id}`,
-      ),
+      sql`UPDATE jobs SET status = 'done', width = ${width}, height = ${height},
+        error = NULL, updated_at = ${now} WHERE id = ${id}`,
     );
+  });
 
-  const fail = (id: UploadId, reason: string) =>
-    run(
+  const fail = Effect.fn("JobStore.fail")(function* (id: UploadId, reason: string) {
+    const now = yield* Clock.currentTimeMillis;
+    yield* run(
       "fail",
-      Effect.flatMap(
-        Clock.currentTimeMillis,
-        (now) => sql`UPDATE jobs SET status = 'failed', error = ${reason}, updated_at = ${now}
-          WHERE id = ${id} AND status <> 'done'`,
-      ),
+      sql`UPDATE jobs SET status = 'failed', error = ${reason}, updated_at = ${now}
+        WHERE id = ${id} AND status <> 'done'`,
     );
+  });
 
   const restart = Effect.fn("JobStore.restart")(function* (id: UploadId) {
     const now = yield* Clock.currentTimeMillis;
@@ -75,14 +72,14 @@ export const layer = Effect.fn(function* (database: Cloudflare.D1.QueryDatabaseC
     return yield* new JobNotFailed({ id });
   });
 
-  const claimStale = (cutoff: number) =>
-    run(
+  const claimStale = Effect.fn("JobStore.claimStale")(function* (cutoff: number) {
+    const now = yield* Clock.currentTimeMillis;
+    return yield* run(
       "claimStale",
-      Effect.flatMap(Clock.currentTimeMillis, (now) =>
-        sql`UPDATE jobs SET updated_at = ${now} WHERE status = 'received' AND updated_at < ${cutoff}
-          RETURNING id, content_type, size`.pipe(Effect.flatMap(decodeUploads)),
-      ),
+      sql`UPDATE jobs SET updated_at = ${now} WHERE status = 'received' AND updated_at < ${cutoff}
+        RETURNING id, content_type, size`.pipe(Effect.flatMap(decodeUploads)),
     );
+  });
 
   return Layer.succeed(JobStore, JobStore.of({ create, get, complete, fail, restart, claimStale }));
 });

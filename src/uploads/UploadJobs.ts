@@ -6,7 +6,7 @@ import type { InfraError } from "../InfraError.ts";
 import { readDimensions } from "./ImageHeader.ts";
 import { JobStore } from "./JobStore.ts";
 import { Upload, UploadId } from "./Upload.ts";
-import { DeadLetters, UploadQueue } from "./UploadQueue.ts";
+import { UploadQueue } from "./UploadQueue.ts";
 import { UploadStore } from "./UploadStore.ts";
 
 export interface JobMessage {
@@ -43,11 +43,9 @@ const retry = (message: JobMessage, cause: InfraError) =>
     message.retry({ delaySeconds });
   });
 
-const deadLetter = (message: JobMessage, reason: string) =>
+const discard = (message: JobMessage, reason: string) =>
   Effect.gen(function* () {
-    const deadLetters = yield* DeadLetters;
-    yield* Effect.logWarning("unprocessable message, dead-lettering", { reason });
-    yield* deadLetters.send(message.body);
+    yield* Effect.logError("discarding unprocessable message", { reason, body: message.body });
     message.ack();
   });
 
@@ -71,7 +69,7 @@ export const handleJob = Effect.fn("handleJob")(function* (message: JobMessage) 
     message.ack();
   }).pipe(
     Effect.catchTags({
-      SchemaError: (error) => deadLetter(message, error.message),
+      SchemaError: (error) => discard(message, error.message),
       UploadNotFound: ({ id }) => failJob(message, id, "upload not found"),
       UnreadableImage: ({ id }) => failJob(message, id, "unreadable image header"),
     }),
@@ -83,10 +81,7 @@ export const handleDeadLetter = Effect.fn("handleDeadLetter")(function* (message
   yield* decodeUpload(message.body).pipe(
     Effect.flatMap((upload) => failJob(message, upload.id, "retries exhausted")),
     Effect.catchTags({
-      SchemaError: () =>
-        Effect.logError("discarding unprocessable message", { body: message.body }).pipe(
-          Effect.map(() => message.ack()),
-        ),
+      SchemaError: (error) => discard(message, error.message),
       InfraError: (cause) => retry(message, cause),
     }),
   );

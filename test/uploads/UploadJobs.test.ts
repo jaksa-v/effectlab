@@ -12,10 +12,11 @@ import {
   handleDeadLetter,
   handleJob,
   type JobMessage,
+  MAX_RETRIES,
   STALE_AFTER_MILLIS,
   sweepStaleJobs,
 } from "../../src/uploads/UploadJobs.ts";
-import { DeadLetters, UploadQueue } from "../../src/uploads/UploadQueue.ts";
+import { UploadQueue } from "../../src/uploads/UploadQueue.ts";
 import { UploadNotFound, UploadStore } from "../../src/uploads/UploadStore.ts";
 import { fixture } from "../fixtures.ts";
 
@@ -43,20 +44,17 @@ const fakeMessage = (body: unknown, attempts = 1) => {
 
 interface Options {
   readonly storage?: Uint8Array | "down" | "missing";
-  readonly deadLetters?: "ok" | "down";
 }
 
 interface Recorded {
-  readonly deadLettered: Ref.Ref<ReadonlyArray<unknown>>;
   readonly enqueued: Ref.Ref<ReadonlyArray<Upload>>;
 }
 
 const withServices = <A, E, R>(
-  { storage = fixture("5x3.png"), deadLetters = "ok" }: Options,
+  { storage = fixture("5x3.png") }: Options,
   test: (recorded: Recorded) => Effect.Effect<A, E, R>,
 ) =>
   Effect.gen(function* () {
-    const deadLettered = yield* Ref.make<ReadonlyArray<unknown>>([]);
     const enqueued = yield* Ref.make<ReadonlyArray<Upload>>([]);
     const services = Layer.mergeAll(
       JobStore.layerMemory,
@@ -73,20 +71,11 @@ const withServices = <A, E, R>(
         }),
       ),
       Layer.succeed(
-        DeadLetters,
-        DeadLetters.of({
-          send: (body) =>
-            deadLetters === "ok"
-              ? Ref.update(deadLettered, (all) => [...all, body])
-              : infraDown("dead-letter"),
-        }),
-      ),
-      Layer.succeed(
         UploadQueue,
         UploadQueue.of({ enqueue: (job) => Ref.update(enqueued, (all) => [...all, job]) }),
       ),
     );
-    return yield* test({ deadLettered, enqueued }).pipe(Effect.provide(services));
+    return yield* test({ enqueued }).pipe(Effect.provide(services));
   });
 
 const jobStatus = Effect.gen(function* () {
@@ -101,6 +90,12 @@ describe("backoffSeconds", () => {
 
   it("caps the delay at five minutes", () => {
     expect([backoffSeconds(12, 0), backoffSeconds(12, 1)]).toEqual([150, 300]);
+  });
+
+  it("finishes every retry well before the sweep treats a job as stale", () => {
+    const attempts = Array.from({ length: MAX_RETRIES }, (_, i) => i + 1);
+    const worstCaseSeconds = attempts.reduce((sum, n) => sum + backoffSeconds(n, 1), 0);
+    expect(worstCaseSeconds * 1000).toBeLessThan(STALE_AFTER_MILLIS / 2);
   });
 });
 
@@ -132,7 +127,7 @@ describe("handleJob", () => {
   );
 
   it.effect("fails the job and acks when the image can't be read", () =>
-    withServices({ storage: new Uint8Array(8) }, ({ deadLettered }) =>
+    withServices({ storage: new Uint8Array(8) }, () =>
       Effect.gen(function* () {
         yield* (yield* JobStore).create(upload);
         const { message, calls } = fakeMessage(upload);
@@ -143,7 +138,6 @@ describe("handleJob", () => {
           status: "failed",
           error: "unreadable image header",
         });
-        expect(yield* Ref.get(deadLettered)).toEqual([]);
       }),
     ),
   );
@@ -160,23 +154,12 @@ describe("handleJob", () => {
     ),
   );
 
-  it.effect("dead-letters a message whose body isn't an upload", () =>
-    withServices({}, ({ deadLettered }) =>
+  it.effect("acks and discards a message whose body isn't an upload", () =>
+    withServices({}, () =>
       Effect.gen(function* () {
         const { message, calls } = fakeMessage({ nonsense: true });
         yield* handleJob(message);
         expect(calls).toEqual(["ack"]);
-        expect(yield* Ref.get(deadLettered)).toEqual([{ nonsense: true }]);
-      }),
-    ),
-  );
-
-  it.effect("retries instead of acking when dead-lettering fails", () =>
-    withServices({ deadLetters: "down" }, () =>
-      Effect.gen(function* () {
-        const { message, calls } = fakeMessage({ nonsense: true });
-        yield* handleJob(message);
-        expect(calls).toEqual([{ retryAfter: expect.any(Number) }]);
       }),
     ),
   );

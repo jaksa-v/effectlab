@@ -13,11 +13,6 @@ export const Upload = Schema.Struct({
 });
 export interface Upload extends Schema.Schema.Type<typeof Upload> {}
 
-export class UnsupportedMediaType extends Schema.TaggedError<UnsupportedMediaType>()(
-  "UnsupportedMediaType",
-  {},
-) {}
-
 export const Job = Schema.Union([
   Schema.Struct({ ...Upload.fields, status: Schema.Literal("received") }),
   Schema.Struct({

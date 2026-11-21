@@ -3,8 +3,7 @@ import { RuntimeContext } from "alchemy/RuntimeContext";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { InfraError } from "../InfraError.ts";
-import { DeadLetters } from "./UploadJobs.ts";
-import { UploadQueue } from "./UploadQueue.ts";
+import { DeadLetters, UploadQueue } from "./UploadQueue.ts";
 
 export const Queue = Cloudflare.Queues.Queue("UploadJobs");
 export const DeadLetterQueue = Cloudflare.Queues.Queue("UploadJobsDeadLetters");

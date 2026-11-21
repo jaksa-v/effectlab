@@ -1,16 +1,20 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import { LinkStore } from "../../src/links/LinkStore.ts";
-import { JobStore, toUpload } from "../../src/uploads/JobStore.ts";
-import { Job, type Upload } from "../../src/uploads/Upload.ts";
+import { JobStore } from "../../src/uploads/JobStore.ts";
+import { Job, toUpload, type Upload } from "../../src/uploads/Upload.ts";
+import * as UploadRoutes from "../../src/uploads/UploadRoutes.ts";
 import { UploadQueue } from "../../src/uploads/UploadQueue.ts";
 import { UploadNotFound, UploadStore } from "../../src/uploads/UploadStore.ts";
-import { call, json } from "../http.ts";
+import { fixture } from "../fixtures.ts";
+import { client, json } from "../http.ts";
 
-const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+const { call } = client(HttpRouter.toHttpEffect(UploadRoutes.routes));
+
+const PNG = fixture("5x3.png");
 
 const upload = (body: Uint8Array) => call("/uploads", { method: "POST", body });
 
@@ -32,7 +36,6 @@ const withRecorders = <A, E, R>(test: (recorded: Recorded) => Effect.Effect<A, E
     const append = (ref: Ref.Ref<ReadonlyArray<Upload>>) => (upload: Upload) =>
       Ref.update(ref, (all) => [...all, upload]);
     const services = Layer.mergeAll(
-      LinkStore.layerMemory,
       JobStore.layerMemory,
       Layer.succeed(
         UploadStore,

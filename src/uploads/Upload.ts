@@ -29,3 +29,5 @@ export const Job = Schema.Union([
   Schema.Struct({ ...Upload.fields, status: Schema.Literal("failed"), error: Schema.String }),
 ]);
 export type Job = typeof Job.Type;
+
+export const toUpload = ({ id, contentType, size }: Job): Upload => ({ id, contentType, size });

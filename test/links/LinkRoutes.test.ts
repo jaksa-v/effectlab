@@ -1,44 +1,28 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { LinkStore } from "../../src/links/LinkStore.ts";
 import { InfraError } from "../../src/InfraError.ts";
-import { JobStore } from "../../src/uploads/JobStore.ts";
-import { UploadQueue } from "../../src/uploads/UploadQueue.ts";
-import { UploadNotFound, UploadStore } from "../../src/uploads/UploadStore.ts";
-import { call, json, postJson } from "../http.ts";
+import * as LinkRoutes from "../../src/links/LinkRoutes.ts";
+import { LinkStore } from "../../src/links/LinkStore.ts";
+import { client, json } from "../http.ts";
+
+const { call, postJson } = client(HttpRouter.toHttpEffect(LinkRoutes.routes));
 
 const Created = Schema.Struct({ code: Schema.String, shortUrl: Schema.String });
-
-const unusedUploads = Layer.mergeAll(
-  JobStore.layerMemory,
-  Layer.succeed(
-    UploadStore,
-    UploadStore.of({
-      put: () => Effect.void,
-      get: (id) => Effect.fail(new UploadNotFound({ id })),
-    }),
-  ),
-  Layer.succeed(UploadQueue, UploadQueue.of({ enqueue: () => Effect.void })),
-);
-
-const stores = Layer.mergeAll(LinkStore.layerMemory, unusedUploads);
 
 const storeDown = () =>
   Effect.fail(new InfraError({ operation: "test", cause: new Error("down") }));
 
-const failingStores = Layer.mergeAll(
-  unusedUploads,
-  Layer.succeed(
-    LinkStore,
-    LinkStore.of({
-      create: storeDown,
-      get: storeDown,
-      recordClick: () => Effect.void,
-      clicks: storeDown,
-    }),
-  ),
+const failingStore = Layer.succeed(
+  LinkStore,
+  LinkStore.of({
+    create: storeDown,
+    get: storeDown,
+    recordClick: () => Effect.void,
+    clicks: storeDown,
+  }),
 );
 
 describe("LinkRoutes", () => {
@@ -55,7 +39,7 @@ describe("LinkRoutes", () => {
 
       const stats = yield* json(yield* call(`/links/${code}/stats`));
       expect(stats).toMatchObject({ code, url: "https://effect.website", clicks: 1 });
-    }).pipe(Effect.provide(stores)),
+    }).pipe(Effect.provide(LinkStore.layerMemory)),
   );
 
   it.effect("rejects a non-http URL with 400", () =>
@@ -63,7 +47,7 @@ describe("LinkRoutes", () => {
       const response = yield* postJson("/links", { url: "ftp://example.com" });
       expect(response.status).toBe(400);
       expect(yield* json(response)).toMatchObject({ error: "InvalidRequest" });
-    }).pipe(Effect.provide(stores)),
+    }).pipe(Effect.provide(LinkStore.layerMemory)),
   );
 
   it.effect("rejects malformed JSON with 400", () =>
@@ -71,7 +55,7 @@ describe("LinkRoutes", () => {
       const response = yield* call("/links", { method: "POST", body: "not json" });
       expect(response.status).toBe(400);
       expect(yield* json(response)).toMatchObject({ error: "InvalidRequest" });
-    }).pipe(Effect.provide(stores)),
+    }).pipe(Effect.provide(LinkStore.layerMemory)),
   );
 
   it.effect("returns 409 when a requested code is taken", () =>
@@ -81,7 +65,7 @@ describe("LinkRoutes", () => {
       const second = yield* postJson("/links", body);
       expect(second.status).toBe(409);
       expect(yield* json(second)).toMatchObject({ error: "CodeTaken" });
-    }).pipe(Effect.provide(stores)),
+    }).pipe(Effect.provide(LinkStore.layerMemory)),
   );
 
   it.effect("returns 404 for unknown codes and paths", () =>
@@ -89,7 +73,7 @@ describe("LinkRoutes", () => {
       expect((yield* call("/nope")).status).toBe(404);
       expect((yield* call("/links/nope/stats")).status).toBe(404);
       expect((yield* call("/not/a/route")).status).toBe(404);
-    }).pipe(Effect.provide(stores)),
+    }).pipe(Effect.provide(LinkStore.layerMemory)),
   );
 
   it.effect("maps a store failure to 500", () =>
@@ -97,6 +81,6 @@ describe("LinkRoutes", () => {
       const response = yield* call("/abcd");
       expect(response.status).toBe(500);
       expect(yield* json(response)).toEqual({ error: "InternalError" });
-    }).pipe(Effect.provide(failingStores)),
+    }).pipe(Effect.provide(failingStore)),
   );
 });

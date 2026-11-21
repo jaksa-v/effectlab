@@ -6,7 +6,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import type { InfraError } from "../InfraError.ts";
 import type { Dimensions } from "./ImageHeader.ts";
-import { type Job, type Upload, UploadId } from "./Upload.ts";
+import { type Job, toUpload, type Upload, UploadId } from "./Upload.ts";
 
 export class JobNotFound extends Schema.TaggedError<JobNotFound>()("JobNotFound", {
   id: UploadId,
@@ -24,8 +24,6 @@ export interface JobStoreShape {
   readonly restart: (id: UploadId) => Effect.Effect<Job, JobNotFound | JobNotFailed | InfraError>;
   readonly claimStale: (cutoff: number) => Effect.Effect<ReadonlyArray<Upload>, InfraError>;
 }
-
-export const toUpload = ({ id, contentType, size }: Job): Upload => ({ id, contentType, size });
 
 export class JobStore extends Context.Service<JobStore, JobStoreShape>()("effectlab/JobStore") {
   static readonly layerMemory = Layer.effect(

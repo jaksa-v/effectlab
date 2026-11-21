@@ -1,13 +1,13 @@
 import * as Clock from "effect/Clock";
-import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Random from "effect/Random";
 import * as Schema from "effect/Schema";
 import type { InfraError } from "../InfraError.ts";
+import { readDimensions } from "./ImageHeader.ts";
 import { JobStore } from "./JobStore.ts";
-import { Upload, type UploadId } from "./Upload.ts";
-import { processUpload } from "./UploadProcessor.ts";
-import { UploadQueue } from "./UploadQueue.ts";
+import { Upload, UploadId } from "./Upload.ts";
+import { DeadLetters, UploadQueue } from "./UploadQueue.ts";
+import { UploadStore } from "./UploadStore.ts";
 
 export interface JobMessage {
   readonly body: unknown;
@@ -16,13 +16,9 @@ export interface JobMessage {
   retry(options: { delaySeconds: number }): void;
 }
 
-export interface DeadLettersShape {
-  readonly send: (body: unknown) => Effect.Effect<void, InfraError>;
-}
-
-export class DeadLetters extends Context.Service<DeadLetters, DeadLettersShape>()(
-  "effectlab/DeadLetters",
-) {}
+class UnreadableImage extends Schema.TaggedError<UnreadableImage>()("UnreadableImage", {
+  id: UploadId,
+}) {}
 
 export const MAX_RETRIES = 5;
 const BASE_DELAY_SECONDS = 5;
@@ -65,10 +61,15 @@ const failJob = (message: JobMessage, id: UploadId, reason: string) =>
 
 export const handleJob = Effect.fn("handleJob")(function* (message: JobMessage) {
   const jobs = yield* JobStore;
-  yield* decodeUpload(message.body).pipe(
-    Effect.flatMap(processUpload),
-    Effect.flatMap((processed) => jobs.complete(processed.id, processed)),
-    Effect.map(() => message.ack()),
+  const store = yield* UploadStore;
+  yield* Effect.gen(function* () {
+    const upload = yield* decodeUpload(message.body);
+    const bytes = yield* store.get(upload.id);
+    const dimensions = readDimensions(bytes, upload.contentType);
+    if (dimensions === undefined) return yield* new UnreadableImage({ id: upload.id });
+    yield* jobs.complete(upload.id, dimensions);
+    message.ack();
+  }).pipe(
     Effect.catchTags({
       SchemaError: (error) => deadLetter(message, error.message),
       UploadNotFound: ({ id }) => failJob(message, id, "upload not found"),

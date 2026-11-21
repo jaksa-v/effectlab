@@ -10,3 +10,11 @@ export interface UploadQueueShape {
 export class UploadQueue extends Context.Service<UploadQueue, UploadQueueShape>()(
   "effectlab/UploadQueue",
 ) {}
+
+export interface DeadLettersShape {
+  readonly send: (body: unknown) => Effect.Effect<void, InfraError>;
+}
+
+export class DeadLetters extends Context.Service<DeadLetters, DeadLettersShape>()(
+  "effectlab/DeadLetters",
+) {}

@@ -9,15 +9,14 @@ import { JobStore } from "../../src/uploads/JobStore.ts";
 import { type Upload, UploadId } from "../../src/uploads/Upload.ts";
 import {
   backoffSeconds,
-  DeadLetters,
   handleDeadLetter,
   handleJob,
   type JobMessage,
   STALE_AFTER_MILLIS,
   sweepStaleJobs,
 } from "../../src/uploads/UploadJobs.ts";
-import { UploadQueue } from "../../src/uploads/UploadQueue.ts";
-import { UploadStore } from "../../src/uploads/UploadStore.ts";
+import { DeadLetters, UploadQueue } from "../../src/uploads/UploadQueue.ts";
+import { UploadNotFound, UploadStore } from "../../src/uploads/UploadStore.ts";
 import { fixture } from "../fixtures.ts";
 
 const upload: Upload = {
@@ -43,7 +42,7 @@ const fakeMessage = (body: unknown, attempts = 1) => {
 };
 
 interface Options {
-  readonly storage?: Uint8Array | "down";
+  readonly storage?: Uint8Array | "down" | "missing";
   readonly deadLetters?: "ok" | "down";
 }
 
@@ -65,7 +64,12 @@ const withServices = <A, E, R>(
         UploadStore,
         UploadStore.of({
           put: () => Effect.void,
-          get: () => (storage === "down" ? infraDown("get") : Effect.succeed(storage)),
+          get: (id) =>
+            storage === "down"
+              ? infraDown("get")
+              : storage === "missing"
+                ? Effect.fail(new UploadNotFound({ id }))
+                : Effect.succeed(storage),
         }),
       ),
       Layer.succeed(
@@ -140,6 +144,18 @@ describe("handleJob", () => {
           error: "unreadable image header",
         });
         expect(yield* Ref.get(deadLettered)).toEqual([]);
+      }),
+    ),
+  );
+
+  it.effect("fails the job and acks when the stored image is missing", () =>
+    withServices({ storage: "missing" }, () =>
+      Effect.gen(function* () {
+        yield* (yield* JobStore).create(upload);
+        const { message, calls } = fakeMessage(upload);
+        yield* handleJob(message);
+        expect(calls).toEqual(["ack"]);
+        expect(yield* jobStatus).toMatchObject({ status: "failed", error: "upload not found" });
       }),
     ),
   );

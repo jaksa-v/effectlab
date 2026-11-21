@@ -20,6 +20,7 @@
     "effect": "4.1.4"
   },
   "devDependencies": {
+    "@effect/sql-d1": "4.1.4",
     "@effect/tsgo": "0.70.0",
     "@effect/vitest": "4.1.4",
     "@types/node": "26.6.6",

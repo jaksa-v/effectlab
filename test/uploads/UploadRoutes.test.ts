@@ -11,6 +11,7 @@ import * as UploadRoutes from "../../src/uploads/UploadRoutes.ts";
 import { UploadQueue } from "../../src/uploads/UploadQueue.ts";
 import { UploadNotFound, UploadStore } from "../../src/uploads/UploadStore.ts";
 import { fixture } from "../fixtures.ts";
+import { sqliteJobStore } from "../sqlite.ts";
 import { client, json } from "../http.ts";
 
 const { call } = client(HttpRouter.toHttpEffect(UploadRoutes.routes));
@@ -40,7 +41,7 @@ const withRecorders = <A, E, R>(
     const append = (ref: Ref.Ref<ReadonlyArray<Upload>>) => (upload: Upload) =>
       Ref.update(ref, (all) => [...all, upload]);
     const services = Layer.mergeAll(
-      JobStore.layerMemory,
+      sqliteJobStore,
       Layer.succeed(
         UploadStore,
         UploadStore.of({

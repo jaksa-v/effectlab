@@ -4,6 +4,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import type * as SqlClient from "effect/sql/SqlClient";
 import { camelToSnake, snakeToCamel } from "effect/String";
 import { InfraError } from "../InfraError.ts";
 import type { Dimensions } from "./ImageHeader.ts";
@@ -15,11 +16,13 @@ export const Database = Cloudflare.D1.Database("Jobs", { migrations: "./migratio
 const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(Job));
 const decodeUploads = Schema.decodeUnknownEffect(Schema.Array(Upload));
 
+export const sqlConfig = { transformQueryNames: camelToSnake, transformResultNames: snakeToCamel };
+
 export const layer = Effect.fn(function* (database: Cloudflare.D1.QueryDatabaseClient) {
-  const sql = yield* SQL.D1(database, {
-    transformQueryNames: camelToSnake,
-    transformResultNames: snakeToCamel,
-  });
+  return Layer.succeed(JobStore, make(yield* SQL.D1(database, sqlConfig)));
+});
+
+export const make = (sql: SqlClient.SqlClient) => {
   const run = <A, E>(operation: string, effect: Effect.Effect<A, E>) =>
     Effect.mapError(effect, (cause) => new InfraError({ operation, cause }));
 
@@ -81,5 +84,5 @@ export const layer = Effect.fn(function* (database: Cloudflare.D1.QueryDatabaseC
     );
   });
 
-  return Layer.succeed(JobStore, JobStore.of({ create, get, complete, fail, restart, claimStale }));
-});
+  return JobStore.of({ create, get, complete, fail, restart, claimStale });
+};

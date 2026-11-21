@@ -19,6 +19,7 @@ import {
 import { UploadQueue } from "../../src/uploads/UploadQueue.ts";
 import { UploadNotFound, UploadStore } from "../../src/uploads/UploadStore.ts";
 import { fixture } from "../fixtures.ts";
+import { sqliteJobStore } from "../sqlite.ts";
 
 const upload: Upload = {
   id: UploadId.make("00000000-0000-4000-8000-000000000000"),
@@ -57,7 +58,7 @@ const withServices = <A, E, R>(
   Effect.gen(function* () {
     const enqueued = yield* Ref.make<ReadonlyArray<Upload>>([]);
     const services = Layer.mergeAll(
-      JobStore.layerMemory,
+      sqliteJobStore,
       Layer.succeed(
         UploadStore,
         UploadStore.of({
@@ -174,6 +175,18 @@ describe("handleDeadLetter", () => {
         yield* handleDeadLetter(message);
         expect(calls).toEqual(["ack"]);
         expect(yield* jobStatus).toMatchObject({ status: "failed", error: "retries exhausted" });
+      }),
+    ),
+  );
+
+  it.effect("leaves a job that already finished as done", () =>
+    withServices({}, () =>
+      Effect.gen(function* () {
+        const jobs = yield* JobStore;
+        yield* jobs.create(upload);
+        yield* jobs.complete(upload.id, { width: 5, height: 3 });
+        yield* handleDeadLetter(fakeMessage(upload).message);
+        expect((yield* jobStatus).status).toBe("done");
       }),
     ),
   );

@@ -19,7 +19,13 @@
     "plugins": [
       {
         "name": "@effect/language-service",
-        "allowedUnstableApis": ["effect/http", "effect/ByteSize", "@effect/vitest"],
+        "allowedUnstableApis": [
+          "effect/http",
+          "effect/ByteSize",
+          "effect/sql",
+          "@effect/sql-d1",
+          "@effect/vitest"
+        ],
         "diagnosticSeverity": { "schemaClassMissingBrand": "off" }
       }
     ]

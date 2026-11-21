@@ -1,0 +1,66 @@
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Random from "effect/Random";
+import * as Schema from "effect/Schema";
+import type { InfraError } from "../InfraError.ts";
+import { Upload } from "./Upload.ts";
+import { processUpload } from "./UploadProcessor.ts";
+
+export interface JobMessage {
+  readonly body: unknown;
+  readonly attempts: number;
+  ack(): void;
+  retry(options: { delaySeconds: number }): void;
+}
+
+export interface DeadLettersShape {
+  readonly send: (body: unknown) => Effect.Effect<void, InfraError>;
+}
+
+export class DeadLetters extends Context.Service<DeadLetters, DeadLettersShape>()(
+  "effectlab/DeadLetters",
+) {}
+
+export const MAX_RETRIES = 5;
+const BASE_DELAY_SECONDS = 5;
+const MAX_DELAY_SECONDS = 300;
+
+export const backoffSeconds = (attempts: number, random: number) => {
+  const ceiling = Math.min(MAX_DELAY_SECONDS, BASE_DELAY_SECONDS * 2 ** (attempts - 1));
+  return Math.ceil(ceiling / 2 + (random * ceiling) / 2);
+};
+
+const decodeUpload = Schema.decodeUnknownEffect(Upload);
+
+const retry = (message: JobMessage, cause: InfraError) =>
+  Effect.gen(function* () {
+    const delaySeconds = backoffSeconds(message.attempts, yield* Random.next);
+    yield* Effect.logWarning("upload job failed, retrying", {
+      attempts: message.attempts,
+      delaySeconds,
+      cause,
+    });
+    message.retry({ delaySeconds });
+  });
+
+const deadLetter = (message: JobMessage, reason: string) =>
+  Effect.gen(function* () {
+    const deadLetters = yield* DeadLetters;
+    yield* Effect.logWarning("upload job can never succeed, dead-lettering", { reason });
+    yield* deadLetters.send(message.body);
+    message.ack();
+  });
+
+export const handleJob = Effect.fn("handleJob")(function* (message: JobMessage) {
+  yield* decodeUpload(message.body).pipe(
+    Effect.flatMap(processUpload),
+    Effect.flatMap((processed) => Effect.logInfo("processed upload", processed)),
+    Effect.map(() => message.ack()),
+    Effect.catchTags({
+      SchemaError: (error) => deadLetter(message, error.message),
+      UploadNotFound: () => deadLetter(message, "upload not found"),
+      UnreadableImage: () => deadLetter(message, "unreadable image header"),
+    }),
+    Effect.catchTag("InfraError", (cause) => retry(message, cause)),
+  );
+});

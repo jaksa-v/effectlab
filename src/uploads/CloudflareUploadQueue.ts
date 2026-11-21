@@ -3,24 +3,30 @@ import { RuntimeContext } from "alchemy/RuntimeContext";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { InfraError } from "../InfraError.ts";
-import type { Upload } from "./Upload.ts";
+import { DeadLetters } from "./UploadJobs.ts";
 import { UploadQueue } from "./UploadQueue.ts";
 
 export const Queue = Cloudflare.Queues.Queue("UploadJobs");
+export const DeadLetterQueue = Cloudflare.Queues.Queue("UploadJobsDeadLetters");
+
+const sender = (queue: Cloudflare.Queues.WriteQueueClient, operation: string) =>
+  Effect.gen(function* () {
+    const runtime = yield* RuntimeContext;
+    return (body: unknown) =>
+      queue.send(body).pipe(
+        Effect.provideService(RuntimeContext, runtime),
+        Effect.mapError((cause) => new InfraError({ operation, cause })),
+      );
+  });
 
 export const layer = (queue: Cloudflare.Queues.WriteQueueClient) =>
   Layer.effect(
     UploadQueue,
-    Effect.gen(function* () {
-      const runtime = yield* RuntimeContext;
+    Effect.map(sender(queue, "enqueue"), (send) => UploadQueue.of({ enqueue: send })),
+  );
 
-      const enqueue = Effect.fn("UploadQueue.enqueue")(function* (upload: Upload) {
-        yield* queue.send(upload).pipe(
-          Effect.provideService(RuntimeContext, runtime),
-          Effect.mapError((cause) => new InfraError({ operation: "enqueue", cause })),
-        );
-      });
-
-      return UploadQueue.of({ enqueue });
-    }),
+export const deadLettersLayer = (queue: Cloudflare.Queues.WriteQueueClient) =>
+  Layer.effect(
+    DeadLetters,
+    Effect.map(sender(queue, "dead-letter"), (send) => DeadLetters.of({ send })),
   );

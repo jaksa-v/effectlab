@@ -1,34 +1,48 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as CloudflareUploadQueue from "../uploads/CloudflareUploadQueue.ts";
 import * as R2UploadStore from "../uploads/R2UploadStore.ts";
-import { Upload } from "../uploads/Upload.ts";
-import { processUpload } from "../uploads/UploadProcessor.ts";
-
-const decodeUpload = Schema.decodeUnknownEffect(Upload);
+import { handleJob, MAX_RETRIES } from "../uploads/UploadJobs.ts";
 
 export default Cloudflare.Worker(
   "Processor",
   { main: import.meta.url },
   Effect.gen(function* () {
     const jobs = yield* CloudflareUploadQueue.Queue;
+    const deadLetters = yield* CloudflareUploadQueue.DeadLetterQueue;
     const uploads = yield* Cloudflare.R2.ReadWriteBucket(R2UploadStore.Bucket);
-    yield* Cloudflare.Queues.consumeQueueMessages(jobs, (messages) =>
+    const deadLetterWriter = yield* Cloudflare.Queues.WriteQueue(deadLetters);
+    const services = Layer.mergeAll(
+      R2UploadStore.layer(uploads),
+      CloudflareUploadQueue.deadLettersLayer(deadLetterWriter),
+    );
+
+    yield* Cloudflare.Queues.consumeQueueMessages(
+      jobs,
+      { maxRetries: MAX_RETRIES, deadLetterQueue: deadLetters },
+      (messages) =>
+        Stream.runForEach(messages, (message) => handleJob(message)).pipe(Effect.provide(services)),
+    );
+
+    yield* Cloudflare.Queues.consumeQueueMessages(deadLetters, (messages) =>
       Stream.runForEach(messages, (message) =>
-        decodeUpload(message.body).pipe(
-          Effect.flatMap(processUpload),
-          Effect.flatMap((processed) => Effect.logInfo("processed upload", processed)),
-          Effect.provide(R2UploadStore.layer(uploads)),
-        ),
+        Effect.logError("upload job failed permanently", {
+          body: message.body,
+          attempts: message.attempts,
+        }),
       ),
     );
+
     return {};
   }).pipe(
     Effect.provide(
-      Layer.mergeAll(Cloudflare.Queues.EventSourceLive, Cloudflare.R2.ReadWriteBucketBinding),
+      Layer.mergeAll(
+        Cloudflare.Queues.EventSourceLive,
+        Cloudflare.Queues.WriteQueueBinding,
+        Cloudflare.R2.ReadWriteBucketBinding,
+      ),
     ),
   ),
 );

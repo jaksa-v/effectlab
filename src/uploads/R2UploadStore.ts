@@ -1,12 +1,16 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { RuntimeContext } from "alchemy/RuntimeContext";
+import { Stage } from "alchemy/Stage";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { infraError } from "../InfraError.ts";
 import type { Upload, UploadId } from "./Upload.ts";
 import { UploadNotFound, UploadStore } from "./UploadStore.ts";
 
-export const Bucket = Cloudflare.R2.Bucket("Uploads");
+export const Bucket = Cloudflare.R2.Bucket(
+  "Uploads",
+  Effect.map(Stage, (stage) => ({ forceDestroy: stage !== "prod" })),
+);
 
 const key = (id: UploadId) => `uploads/${id}`;
 

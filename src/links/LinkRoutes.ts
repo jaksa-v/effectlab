@@ -6,7 +6,8 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { errorResponse } from "../Http.ts";
-import { Code, Link, randomCode, Url } from "./Link.ts";
+import { Url } from "../Url.ts";
+import { Code, Link, randomCode } from "./Link.ts";
 import { LinkStore } from "./LinkStore.ts";
 
 const CreateLink = Schema.Struct({ url: Url, code: Schema.optionalKey(Code) });

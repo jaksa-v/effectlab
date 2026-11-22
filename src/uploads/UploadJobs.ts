@@ -2,6 +2,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Random from "effect/Random";
 import * as Schema from "effect/Schema";
+import { backoffSeconds } from "../Backoff.ts";
 import type { InfraError } from "../InfraError.ts";
 import { detectImageType, readDimensions } from "./ImageHeader.ts";
 import { JobStore } from "./JobStore.ts";
@@ -26,14 +27,7 @@ class UnreadableImage extends Schema.TaggedError<UnreadableImage>()("UnreadableI
 }) {}
 
 export const MAX_RETRIES = 5;
-const BASE_DELAY_SECONDS = 5;
-const MAX_DELAY_SECONDS = 300;
 export const STALE_AFTER_MILLIS = 10 * 60 * 1000;
-
-export const backoffSeconds = (attempts: number, random: number) => {
-  const ceiling = Math.min(MAX_DELAY_SECONDS, BASE_DELAY_SECONDS * 2 ** (attempts - 1));
-  return Math.ceil(ceiling / 2 + (random * ceiling) / 2);
-};
 
 const decodeUpload = Schema.decodeUnknownEffect(Upload);
 

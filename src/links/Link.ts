@@ -1,17 +1,11 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { Url } from "../Url.ts";
 
 export const Code = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{4,32}$/)).pipe(
   Schema.brand("Code"),
 );
 export type Code = typeof Code.Type;
-
-export const Url = Schema.String.check(
-  Schema.makeFilter((s) => {
-    const protocol = URL.parse(s)?.protocol;
-    return protocol === "http:" || protocol === "https:" || "must be an absolute http(s) URL";
-  }),
-);
 
 export const Link = Schema.Struct({
   code: Code,

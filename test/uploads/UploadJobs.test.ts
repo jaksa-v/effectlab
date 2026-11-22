@@ -4,11 +4,11 @@ import * as Layer from "effect/Layer";
 import * as Random from "effect/Random";
 import * as Ref from "effect/Ref";
 import * as TestClock from "effect/testing/TestClock";
+import { backoffSeconds } from "../../src/Backoff.ts";
 import { InfraError } from "../../src/InfraError.ts";
 import { JobStore } from "../../src/uploads/JobStore.ts";
 import { type Upload, UploadId } from "../../src/uploads/Upload.ts";
 import {
-  backoffSeconds,
   handleDeadLetter,
   handleJob,
   type JobMessage,
@@ -83,16 +83,7 @@ const jobStatus = Effect.gen(function* () {
   return yield* (yield* JobStore).get(upload.id);
 });
 
-describe("backoffSeconds", () => {
-  it("doubles the ceiling per attempt with jitter in its upper half", () => {
-    expect([backoffSeconds(1, 0), backoffSeconds(1, 1)]).toEqual([3, 5]);
-    expect([backoffSeconds(3, 0), backoffSeconds(3, 1)]).toEqual([10, 20]);
-  });
-
-  it("caps the delay at five minutes", () => {
-    expect([backoffSeconds(12, 0), backoffSeconds(12, 1)]).toEqual([150, 300]);
-  });
-
+describe("upload retry schedule", () => {
   it("finishes every retry well before the sweep treats a job as stale", () => {
     const attempts = Array.from({ length: MAX_RETRIES }, (_, i) => i + 1);
     const worstCaseSeconds = attempts.reduce((sum, n) => sum + backoffSeconds(n, 1), 0);

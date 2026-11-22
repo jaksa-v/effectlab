@@ -4,8 +4,11 @@ import * as D1Client from "@effect/sql-d1/D1Client";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
+import { sqlConfig } from "../src/Database.ts";
 import * as D1JobStore from "../src/uploads/D1JobStore.ts";
 import { JobStore } from "../src/uploads/JobStore.ts";
+import * as D1SubscriptionStore from "../src/webhooks/D1SubscriptionStore.ts";
+import { SubscriptionStore } from "../src/webhooks/SubscriptionStore.ts";
 
 const migrations = new URL("../migrations/", import.meta.url);
 
@@ -23,15 +26,20 @@ const openDatabase = () => {
   return d1 as unknown as D1Client.D1ClientConfig["db"];
 };
 
+const sqliteClient = Layer.unwrap(
+  Effect.sync(() => D1Client.layer({ db: openDatabase(), ...sqlConfig })),
+);
+
 export const sqliteJobStore = Layer.effect(
   JobStore,
   Effect.gen(function* () {
     return D1JobStore.make(yield* SqlClient.SqlClient);
   }),
-).pipe(
-  Layer.provide(
-    Layer.unwrap(
-      Effect.sync(() => D1Client.layer({ db: openDatabase(), ...D1JobStore.sqlConfig })),
-    ),
-  ),
-);
+).pipe(Layer.provide(sqliteClient));
+
+export const sqliteSubscriptionStore = Layer.effect(
+  SubscriptionStore,
+  Effect.gen(function* () {
+    return D1SubscriptionStore.make(yield* SqlClient.SqlClient);
+  }),
+).pipe(Layer.provide(sqliteClient));

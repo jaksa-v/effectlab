@@ -30,5 +30,5 @@
       }
     ]
   },
-  "include": ["alchemy.run.ts", "src", "test"]
+  "include": ["alchemy.run.ts", "src", "test", "scripts"]
 }

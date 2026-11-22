@@ -2,6 +2,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
+import { Database } from "../Database.ts";
 import * as CloudflareUploadQueue from "../uploads/CloudflareUploadQueue.ts";
 import * as D1JobStore from "../uploads/D1JobStore.ts";
 import * as R2UploadStore from "../uploads/R2UploadStore.ts";
@@ -15,7 +16,7 @@ export default Cloudflare.Worker(
     const deadLetterQueue = yield* CloudflareUploadQueue.DeadLetterQueue;
     const uploads = yield* Cloudflare.R2.ReadWriteBucket(R2UploadStore.Bucket);
     const jobWriter = yield* Cloudflare.Queues.WriteQueue(jobQueue);
-    const jobs = yield* D1JobStore.layer(yield* Cloudflare.D1.QueryDatabase(D1JobStore.Database));
+    const jobs = yield* D1JobStore.layer(yield* Cloudflare.D1.QueryDatabase(Database));
     const services = Layer.mergeAll(
       R2UploadStore.layer(uploads),
       CloudflareUploadQueue.layer(jobWriter),

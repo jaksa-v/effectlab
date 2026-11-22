@@ -1,22 +1,18 @@
-import * as Cloudflare from "@alchemy.run/cloudflare";
+import type * as Cloudflare from "@alchemy.run/cloudflare";
 import * as SQL from "@alchemy.run/cloudflare/D1/SQL";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
-import { camelToSnake, snakeToCamel } from "effect/String";
+import { sqlConfig } from "../Database.ts";
 import { infraError } from "../InfraError.ts";
 import type { Dimensions } from "./ImageHeader.ts";
 import { JobNotFailed, JobNotFound, JobStore } from "./JobStore.ts";
 import { Job, Upload, type UploadId } from "./Upload.ts";
 
-export const Database = Cloudflare.D1.Database("Jobs", { migrations: "./migrations" });
-
 const decodeJobs = Schema.decodeUnknownEffect(Schema.Array(Job));
 const decodeUploads = Schema.decodeUnknownEffect(Schema.Array(Upload));
-
-export const sqlConfig = { transformQueryNames: camelToSnake, transformResultNames: snakeToCamel };
 
 export const layer = Effect.fn(function* (database: Cloudflare.D1.QueryDatabaseClient) {
   return Layer.succeed(JobStore, make(yield* SQL.D1(database, sqlConfig)));

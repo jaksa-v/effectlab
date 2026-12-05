@@ -3,6 +3,7 @@ import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
+import { ApiToken } from "../Auth.ts";
 import { Database } from "../Database.ts";
 import { handleErrors } from "../Http.ts";
 import * as DurableLinkStore from "../links/DurableLinkStore.ts";
@@ -25,6 +26,7 @@ export default Cloudflare.Worker(
     const jobQueue = yield* Cloudflare.Queues.WriteQueue(CloudflareUploadQueue.Queue);
     const database = yield* Cloudflare.D1.QueryDatabase(Database);
     const webhookSecret = yield* Config.Redacted("WEBHOOK_SECRET");
+    const apiToken = yield* Config.Redacted("API_TOKEN");
     const services = Layer.mergeAll(
       DurableLinkStore.layer(links),
       DurableEventStore.layer(events),
@@ -33,6 +35,7 @@ export default Cloudflare.Worker(
       yield* D1JobStore.layer(database),
       yield* D1SubscriptionStore.layer(database),
       Layer.succeed(WebhookRoutes.WebhookSecret, webhookSecret),
+      Layer.succeed(ApiToken, apiToken),
     );
     const routes = Layer.mergeAll(LinkRoutes.routes, UploadRoutes.routes, WebhookRoutes.routes);
     return {

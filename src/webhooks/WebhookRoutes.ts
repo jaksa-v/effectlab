@@ -7,6 +7,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { authorized } from "../Auth.ts";
 import { errorResponse } from "../Http.ts";
 import { Url } from "../Url.ts";
 import { EventId } from "./Event.ts";
@@ -112,10 +113,11 @@ const deleteSubscription = Effect.fn("WebhookRoutes.deleteSubscription")(
 );
 
 export const routes = HttpRouter.addAll([
+  // Public: senders authenticate with the webhook signature instead of the API token.
   HttpRouter.route("POST", "/webhooks", receive),
-  HttpRouter.route("GET", "/events/:id", getEvent),
-  HttpRouter.route("POST", "/events/:id/replay", replayEvent),
-  HttpRouter.route("POST", "/subscriptions", createSubscription),
-  HttpRouter.route("GET", "/subscriptions", listSubscriptions),
-  HttpRouter.route("DELETE", "/subscriptions/:id", deleteSubscription),
+  HttpRouter.route("GET", "/events/:id", authorized(getEvent)),
+  HttpRouter.route("POST", "/events/:id/replay", authorized(replayEvent)),
+  HttpRouter.route("POST", "/subscriptions", authorized(createSubscription)),
+  HttpRouter.route("GET", "/subscriptions", authorized(listSubscriptions)),
+  HttpRouter.route("DELETE", "/subscriptions/:id", authorized(deleteSubscription)),
 ]);

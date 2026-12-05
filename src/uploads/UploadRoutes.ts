@@ -4,6 +4,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Schema from "effect/Schema";
+import { authorized } from "../Auth.ts";
 import { errorResponse } from "../Http.ts";
 import { JobStore } from "./JobStore.ts";
 import { UploadId } from "./Upload.ts";
@@ -52,7 +53,7 @@ const retry = Effect.fn("UploadRoutes.retry")(
 );
 
 export const routes = HttpRouter.addAll([
-  HttpRouter.route("POST", "/uploads", create),
-  HttpRouter.route("GET", "/uploads/:id", status),
-  HttpRouter.route("POST", "/uploads/:id/retry", retry),
+  HttpRouter.route("POST", "/uploads", authorized(create)),
+  HttpRouter.route("GET", "/uploads/:id", authorized(status)),
+  HttpRouter.route("POST", "/uploads/:id/retry", authorized(retry)),
 ]);

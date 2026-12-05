@@ -5,6 +5,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { authorized } from "../Auth.ts";
 import { errorResponse } from "../Http.ts";
 import { Url } from "../Url.ts";
 import { Code, Link, randomCode } from "./Link.ts";
@@ -74,7 +75,7 @@ const stats = Effect.fn("LinkRoutes.stats")(
 );
 
 export const routes = HttpRouter.addAll([
-  HttpRouter.route("POST", "/links", create),
-  HttpRouter.route("GET", "/links/:code/stats", stats),
+  HttpRouter.route("POST", "/links", authorized(create)),
+  HttpRouter.route("GET", "/links/:code/stats", authorized(stats)),
   HttpRouter.route("GET", "/:code", redirect),
 ]);

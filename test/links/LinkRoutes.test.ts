@@ -42,6 +42,20 @@ describe("LinkRoutes", () => {
     }).pipe(Effect.provide(LinkStore.layerMemory)),
   );
 
+  it.effect("requires the API token for everything but the redirect", () =>
+    Effect.gen(function* () {
+      const { code } = yield* Schema.decodeUnknownEffect(Created)(
+        yield* json(yield* postJson("/links", { url: "https://effect.website" })),
+      );
+      const anonymous = { headers: { authorization: "Bearer wrong" } };
+
+      const create = yield* call("/links", { ...anonymous, method: "POST", body: "{}" });
+      expect(create.status).toBe(401);
+      expect((yield* call(`/links/${code}/stats`, anonymous)).status).toBe(401);
+      expect((yield* call(`/${code}`, anonymous)).status).toBe(302);
+    }).pipe(Effect.provide(LinkStore.layerMemory)),
+  );
+
   it.effect("rejects a non-http URL with 400", () =>
     Effect.gen(function* () {
       const response = yield* postJson("/links", { url: "ftp://example.com" });

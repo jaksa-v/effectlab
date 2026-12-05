@@ -15,6 +15,7 @@ env:
   CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
   WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
+  API_TOKEN: ${{ secrets.API_TOKEN }}
 
 jobs:
   deploy:
